@@ -31,10 +31,14 @@ jobs:
           swift --version
 
       - name: Build (release)
-        run: swift build -c release 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          swift build -c release 2>&1 | tee build.log
 
       - name: Test
-        run: swift test --parallel 2>&1 | tee test.log
+        run: |
+          set -o pipefail
+          swift test --parallel 2>&1 | tee test.log
 
       - name: Generate icon
         run: swift scripts/make-icon.swift

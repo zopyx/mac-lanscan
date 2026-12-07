@@ -291,6 +291,7 @@ extension SnapshotRunner {
     }
 }
 
+@MainActor
 enum SelfTest {
     static func run() -> Never {
         let app = NSApplication.shared
