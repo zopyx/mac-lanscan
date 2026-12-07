@@ -70,6 +70,8 @@ final class AppState {
     var phase: String = "Ready"
     var searchText: String = ""
     var columns: [ColumnOption] = ColumnOption.defaults
+    /// Per-column widths in points, keyed by column id. Persisted with the layout.
+    var columnWidths: [String: CGFloat] = [:]
     var inspectorVisible: Bool = true
     var interfaces: [InterfaceInfo] = []
     var publicInfo: PublicNetworkInfo?
@@ -96,7 +98,9 @@ final class AppState {
 
     init(service: any ScanServicing) {
         self.service = service
-        self.columns = Self.loadColumns()
+        let stored = Self.loadColumns()
+        self.columns = stored.columns
+        self.columnWidths = stored.widths
         self.inspectorVisible = UserDefaults.standard.object(forKey: Keys.inspector) as? Bool ?? true
     }
 
@@ -536,6 +540,36 @@ final class AppState {
 
     func resetColumns() {
         columns = ColumnOption.defaults
+        columnWidths = [:]
+        persistColumns()
+    }
+
+    // MARK: Column geometry
+
+    func width(for columnID: String) -> CGFloat {
+        columnWidths[columnID] ?? HostTableLayout.defaultWidth(for: columnID)
+    }
+
+    func setColumnWidth(_ columnID: String, _ width: CGFloat) {
+        let clamped = min(720, max(HostTableLayout.minimumWidth(for: columnID), width.rounded()))
+        guard columnWidths[columnID] != clamped else { return }
+        columnWidths[columnID] = clamped
+        persistColumns()
+    }
+
+    func resetColumnWidth(_ columnID: String) {
+        columnWidths.removeValue(forKey: columnID)
+        persistColumns()
+    }
+
+    /// Moves a column in the visible order. Indices are in terms of the current array.
+    func moveColumn(_ columnID: String, toIndex index: Int) {
+        guard let from = columns.firstIndex(where: { $0.id == columnID }) else { return }
+        var target = min(max(0, index), columns.count - 1)
+        guard from != target else { return }
+        let item = columns.remove(at: from)
+        if from < target { target -= 1 }
+        columns.insert(item, at: min(max(0, target), columns.count))
         persistColumns()
     }
 
@@ -544,17 +578,23 @@ final class AppState {
         UserDefaults.standard.set(inspectorVisible, forKey: Keys.inspector)
     }
 
+    /// Writes the current column order, visibility and widths. Used by the self-test
+    /// after it restores the layout it borrowed.
+    func persistLayout() { persistColumns() }
+
     private func persistColumns() {
-        let prefs = columns.map { ColumnPreference(id: $0.id, visible: $0.isVisible) }
+        let prefs = columns.map {
+            ColumnPreference(id: $0.id, visible: $0.isVisible, width: columnWidths[$0.id])
+        }
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: Keys.columns)
         }
     }
 
-    private static func loadColumns() -> [ColumnOption] {
+    private static func loadColumns() -> (columns: [ColumnOption], widths: [String: CGFloat]) {
         guard let data = UserDefaults.standard.data(forKey: Keys.columns),
               let prefs = try? JSONDecoder().decode([ColumnPreference].self, from: data) else {
-            return ColumnOption.defaults
+            return (ColumnOption.defaults, [:])
         }
         var byID = Dictionary(uniqueKeysWithValues: ColumnOption.defaults.map { ($0.id, $0) })
         var result: [ColumnOption] = []
@@ -567,12 +607,15 @@ final class AppState {
         for option in ColumnOption.defaults where byID[option.id] != nil {
             result.append(option)
         }
-        return result.isEmpty ? ColumnOption.defaults : result
+        var widths: [String: CGFloat] = [:]
+        for pref in prefs where pref.width != nil { widths[pref.id] = pref.width }
+        return result.isEmpty ? (ColumnOption.defaults, widths) : (result, widths)
     }
 
     private struct ColumnPreference: Codable {
         var id: String
         var visible: Bool
+        var width: CGFloat?
     }
 
     private enum Keys {

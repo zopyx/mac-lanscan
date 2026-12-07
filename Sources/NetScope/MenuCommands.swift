@@ -55,6 +55,9 @@ struct MenuCommands: Commands {
                 Divider()
                 Button("Customize Columns…") { state.columnsSheetVisible = true }
                 Button("Reset Columns") { state.resetColumns() }
+                Button("Reset Column Widths") {
+                    for column in state.columns { state.resetColumnWidth(column.id) }
+                }
             }
         }
 

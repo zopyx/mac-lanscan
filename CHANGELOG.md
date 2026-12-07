@@ -39,6 +39,10 @@ dependencies, unprivileged.
 
 **App shell**
 
+- Column headers are draggable (reorder), resizable (drag the trailing edge, double-click
+  or the context menu resets), and never squeeze an address: IPv4, IPv6 and MAC columns have
+  a hard minimum equal to the width of their longest value, and the table scrolls
+  horizontally when the total exceeds the window.
 - Custom 62 pt toolbar with a scan split button, centred range title and progress rail, and a
   search pill; sortable host grid with 24 pt rows, multi-selection and row context menus.
 - Inspector with adaptive device glyph, inline editing of custom name and comments, port-scan

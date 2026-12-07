@@ -267,7 +267,13 @@ extension SnapshotRunner {
             state.selection = [first.id]
         }
 
-        let size = CGSize(width: 1440, height: 900)
+        let size: CGSize = {
+            if let raw = ProcessInfo.processInfo.environment["NETSCOPE_SNAPSHOT_SIZE"] {
+                let parts = raw.lowercased().split(separator: "x").compactMap { Double($0) }
+                if parts.count == 2 { return CGSize(width: parts[0], height: parts[1]) }
+            }
+            return CGSize(width: 1440, height: 900)
+        }()
         let content = ContentView()
             .environment(state)
             .environment(\.colorScheme, scheme)
@@ -345,6 +351,38 @@ enum SelfTest {
             state.selection = [DemoService.sampleHosts[0].id]
             state.updateName("Gateway", for: DemoService.sampleHosts[0].id)
             print("edit: name=\(state.selectedHost?.displayName ?? "nil")")
+
+            // Column geometry: reorder, clamp on resize, reset to default.
+            let originalColumns = state.columns
+            let originalWidths = state.columnWidths
+            let originalOrder = originalColumns.map(\.id)
+
+            state.moveColumn("vendor", toIndex: 1)
+            print("columns: vendor moved to index 1 → \(state.columns.prefix(3).map(\.id).joined(separator: ","))")
+            assert(state.columns[1].id == "vendor", "drag-reorder must move the column")
+            assert(Set(state.columns.map(\.id)) == Set(originalOrder), "reorder must not lose or duplicate columns")
+
+            state.setColumnWidth("ipv4", 40)
+            let clamped = state.width(for: "ipv4")
+            print("width: requested 40 → clamped \(Int(clamped)) (minimum \(Int(HostTableLayout.minimumWidth(for: "ipv4"))))")
+            assert(clamped >= HostTableLayout.minimumWidth(for: "ipv4"), "resize must respect the minimum")
+
+            state.setColumnWidth("ipv4", 300)
+            assert(state.width(for: "ipv4") == 300, "resize must apply a valid width")
+
+            state.resetColumnWidth("ipv4")
+            print("width: reset → \(Int(state.width(for: "ipv4")))")
+            assert(state.width(for: "ipv4") == HostTableLayout.defaultWidth(for: "ipv4"))
+
+            // Every address column must be wide enough for its longest possible value.
+            for id in ["ipv4", "ipv6Local", "ipv6Global", "mac"] {
+                let width = state.width(for: id)
+                assert(width >= HostTableLayout.minimumWidth(for: id), "\(id) below its readable width")
+            }
+
+            state.columns = originalColumns
+            state.columnWidths = originalWidths
+            state.persistLayout()
 
             print("SELF-TEST OK")
             exit(0)

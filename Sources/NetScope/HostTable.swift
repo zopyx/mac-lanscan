@@ -4,6 +4,9 @@ import NetScopeKit
 
 // MARK: - Column layout
 
+/// Column geometry is user controlled: every visible column has a width the user can
+/// drag, and the table scrolls horizontally instead of squeezing addresses into an
+/// unreadable stub. The minimum widths are the widths a complete address needs.
 struct HostTableLayout {
     struct Column: Identifiable {
         let option: ColumnOption
@@ -16,76 +19,41 @@ struct HostTableLayout {
 
     let columns: [Column]
 
+    var totalWidth: CGFloat { columns.reduce(0) { $0 + $1.width } }
+
+    // Measured with NSFont monospaced metrics at the sizes the cells use, plus the
+    // cell's 10 pt leading and 8 pt trailing padding.
     private static let ideals: [String: CGFloat] = [
-        "ipv4": 134, "ipv6Local": 192, "ipv6Global": 170, "mac": 144,
-        "hostname": 186, "ping": 78, "vendor": 200, "identification": 175,
-        "ports": 140, "lastSeen": 92, "comments": 180, "dns": 170,
-        "mdns": 170, "smb": 160, "smbDomain": 130,
+        "ipv4": 138, "ipv6Local": 266, "ipv6Global": 266, "mac": 136,
+        "hostname": 190, "ping": 82, "vendor": 190, "identification": 190,
+        "ports": 150, "lastSeen": 100, "comments": 200, "dns": 190,
+        "mdns": 190, "smb": 170, "smbDomain": 140,
     ]
 
-    private static let minimums: [String: CGFloat] = [
-        "ipv4": 108, "ipv6Local": 108, "ipv6Global": 118, "mac": 116,
-        "hostname": 122, "ping": 58, "vendor": 96, "identification": 100,
-        "ports": 96, "lastSeen": 74, "comments": 110, "dns": 110,
-        "mdns": 110, "smb": 100, "smbDomain": 80,
-    ]
+    static func defaultWidth(for columnID: String) -> CGFloat {
+        ideals[columnID] ?? 140
+    }
 
-    init(options: [ColumnOption], available: CGFloat) {
-        guard !options.isEmpty else {
-            self.columns = []
-            return
+    /// A column may not be resized below the width at which its content is fully
+    /// visible: 15 characters for IPv4, 39 for a global IPv6 address, 17 for a MAC.
+    static func minimumWidth(for columnID: String) -> CGFloat {
+        switch columnID {
+        case "ipv4": return 132        // 15 chars at 11.5 pt + dot + padding
+        case "ipv6Local", "ipv6Global": return 262  // 39 chars at 10 pt + padding
+        case "mac": return 132
+        case "hostname": return 104
+        case "ping": return 76         // dot + "8.4 ms"
+        default: return 64
         }
+    }
 
-        let minimums = options.map { Self.minimums[$0.id] ?? 70 }
-        let minimumTotal = minimums.reduce(0, +)
-        let idealWidths = options.enumerated().map { index, option in
-            max(Self.ideals[option.id] ?? option.width, minimums[index])
+    init(options: [ColumnOption], widths: [String: CGFloat]) {
+        self.columns = options.enumerated().map { index, option in
+            let requested = widths[option.id] ?? Self.defaultWidth(for: option.id)
+            return Column(option: option,
+                          width: max(Self.minimumWidth(for: option.id), requested),
+                          isFirst: index == 0)
         }
-        let idealTotal = idealWidths.reduce(0, +)
-
-        var widths: [CGFloat]
-        if available <= 0 {
-            widths = idealWidths
-        } else if minimumTotal >= available {
-            // Not enough room even for the minimums: share the space proportionally.
-            widths = minimums.map { $0 * available / minimumTotal }
-        } else if available > idealTotal {
-            // Widen text columns with the spare room; keep addresses/status at their ideal width.
-            let fixed: Set<String> = ["ipv4", "mac", "ping", "lastSeen"]
-            let weights = options.map { fixed.contains($0.id) ? 0 : max(1, Self.ideals[$0.id] ?? 100) }
-            let weightTotal = weights.reduce(0, +)
-            let extra = available - idealTotal
-            widths = idealWidths.enumerated().map { index, width in
-                guard weightTotal > 0 else { return width + extra / CGFloat(options.count) }
-                return width + extra * (weights[index] / weightTotal)
-            }
-        } else {
-            let scale = available / idealTotal
-            widths = idealWidths.map { $0 * scale }
-
-            var deficit: CGFloat = 0
-            for index in widths.indices where widths[index] < minimums[index] {
-                deficit += minimums[index] - widths[index]
-                widths[index] = minimums[index]
-            }
-
-            if deficit > 0 {
-                let headroom = widths.indices.map { max(0, widths[$0] - minimums[$0]) }
-                let pool = headroom.reduce(0, +)
-                if pool > 0 {
-                    let take = min(deficit, pool)
-                    for index in widths.indices where headroom[index] > 0 {
-                        widths[index] -= take * (headroom[index] / pool)
-                    }
-                }
-            }
-        }
-
-        var built: [Column] = []
-        for (index, option) in options.enumerated() {
-            built.append(Column(option: option, width: max(0, widths[index]), isFirst: index == 0))
-        }
-        self.columns = built
     }
 }
 
@@ -97,18 +65,30 @@ struct HostTable: View {
     @Environment(\.isSnapshotRendering) private var isSnapshot
     @FocusState private var tableFocused: Bool
 
+    // Header reordering
+    @State private var dragColumnID: String?
+    @State private var dropIndex: Int?
+
     var body: some View {
         GeometryReader { proxy in
-            let layout = HostTableLayout(options: state.visibleColumns,
-                                         available: max(320, proxy.size.width))
+            let widths = Dictionary(uniqueKeysWithValues:
+                state.visibleColumns.map { ($0.id, state.width(for: $0.id)) })
+            let layout = HostTableLayout(options: state.visibleColumns, widths: widths)
             let rows = state.filteredHosts
+            let total = max(layout.totalWidth, proxy.size.width)
+            let overflows = layout.totalWidth > proxy.size.width + 0.5
 
-            VStack(spacing: 0) {
-                header(layout)
-                Rectangle()
-                    .fill(Theme.separator(scheme))
-                    .frame(height: 1)
-                content(layout, rows: rows)
+            Group {
+                if isSnapshot || !overflows {
+                    tableBody(layout, rows: rows, height: proxy.size.height)
+                        .frame(width: total, height: proxy.size.height, alignment: .topLeading)
+                        .clipped()
+                } else {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        tableBody(layout, rows: rows, height: proxy.size.height)
+                            .frame(width: total, height: proxy.size.height, alignment: .topLeading)
+                    }
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .background(Theme.page(scheme))
@@ -126,36 +106,37 @@ struct HostTable: View {
         .onTapGesture { tableFocused = true }
     }
 
+    private func tableBody(_ layout: HostTableLayout, rows: [NetworkHost], height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            header(layout)
+            Rectangle()
+                .fill(Theme.separator(scheme))
+                .frame(height: 1)
+            content(layout, rows: rows)
+        }
+        .frame(height: height, alignment: .topLeading)
+    }
+
     // MARK: Header
 
     private func header(_ layout: HostTableLayout) -> some View {
         HStack(spacing: 0) {
-            ForEach(layout.columns) { column in
-                Button {
-                    state.sort(by: column.id)
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(column.option.title)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .kerning(0.15)
-                            .lineLimit(1)
-                        if state.isSorted(by: column.id) {
-                            Image(systemName: state.sortIsAscending(column.id) ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 7, weight: .bold))
-                                .padding(.top, 0.5)
-                        }
-                    }
-                    .foregroundStyle(state.isSorted(by: column.id)
-                                     ? Theme.textPrimary(scheme)
-                                     : Theme.textSecondary(scheme).opacity(0.9))
-                    .padding(.leading, column.isFirst ? 14 : 10)
-                    .padding(.trailing, 6)
-                    .frame(width: column.width, alignment: column.alignment)
-                    .frame(height: 27)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Sort by \(column.option.title)")
+            ForEach(Array(layout.columns.enumerated()), id: \.element.id) { index, column in
+                HostHeaderCell(
+                    column: column,
+                    isSorted: state.isSorted(by: column.id),
+                    isAscending: state.sortIsAscending(column.id),
+                    isDragging: dragColumnID == column.id,
+                    showInsertion: dragColumnID != nil && dragColumnID != column.id && dropIndex == index,
+                    scheme: scheme,
+                    onSort: { state.sort(by: column.id) },
+                    onResize: { state.setColumnWidth(column.id, $0) },
+                    onDragChanged: { translation in
+                        handleReorder(column.id, translation: translation, layout: layout)
+                    },
+                    onDragEnded: commitReorder,
+                    onResetWidth: { state.resetColumnWidth(column.id) },
+                    onHide: { state.setColumnVisible(column.id, false) })
             }
         }
         .frame(height: 27)
@@ -166,6 +147,34 @@ struct HostTable: View {
                                startPoint: .top, endPoint: .bottom)
             }
         )
+    }
+
+    /// Tracks which gap the dragged header would be dropped into.
+    private func handleReorder(_ columnID: String, translation: CGFloat,
+                               layout: HostTableLayout) {
+        dragColumnID = columnID
+        guard let index = layout.columns.firstIndex(where: { $0.id == columnID }) else { return }
+        let origin = layout.columns.prefix(index).reduce(CGFloat(0)) { $0 + $1.width }
+        let pointer = origin + translation + layout.columns[index].width / 2
+
+        var accumulated: CGFloat = 0
+        var target = layout.columns.count - 1
+        for (candidate, column) in layout.columns.enumerated() where column.id != columnID {
+            if pointer < accumulated + column.width / 2 {
+                target = candidate
+                break
+            }
+            accumulated += column.width
+        }
+        dropIndex = target
+    }
+
+    private func commitReorder() {
+        if let columnID = dragColumnID, let target = dropIndex {
+            state.moveColumn(columnID, toIndex: target)
+        }
+        dragColumnID = nil
+        dropIndex = nil
     }
 
     // MARK: Content
@@ -225,6 +234,94 @@ struct HostTable: View {
         } else {
             ReadyEmptyView()
         }
+    }
+}
+
+// MARK: - Header cell
+
+/// One header cell: click sorts, drag reorders, drag the trailing edge resizes.
+/// The resize grip is 8 pt wide and shows the standard resize cursor.
+private struct HostHeaderCell: View {
+    let column: HostTableLayout.Column
+    let isSorted: Bool
+    let isAscending: Bool
+    let isDragging: Bool
+    let showInsertion: Bool
+    let scheme: ColorScheme
+    let onSort: () -> Void
+    let onResize: (CGFloat) -> Void
+    let onDragChanged: (CGFloat) -> Void
+    let onDragEnded: () -> Void
+    let onResetWidth: () -> Void
+    let onHide: () -> Void
+
+    @State private var resizeBase: CGFloat?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text(column.option.title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .kerning(0.15)
+                .lineLimit(1)
+            if isSorted {
+                Image(systemName: isAscending ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+                    .padding(.top, 0.5)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(isSorted ? Theme.textPrimary(scheme)
+                                  : Theme.textSecondary(scheme).opacity(0.9))
+        .padding(.leading, column.isFirst ? 14 : 10)
+        .padding(.trailing, 12)
+        .frame(width: column.width, height: 27, alignment: .leading)
+        .contentShape(Rectangle())
+        .overlay(alignment: .trailing) { resizeGrip }
+        .overlay(alignment: .leading) {
+            if showInsertion {
+                Rectangle().fill(Theme.accent).frame(width: 2).offset(x: -1)
+            }
+        }
+        .opacity(isDragging ? 0.4 : 1)
+        .onTapGesture(perform: onSort)
+        .gesture(
+            DragGesture(minimumDistance: 4)
+                .onChanged { onDragChanged($0.translation.width) }
+                .onEnded { _ in onDragEnded() }
+        )
+        .contextMenu {
+            Button("Reset Column Width", action: onResetWidth)
+            Button("Hide Column", action: onHide)
+        }
+        .help("\(column.option.title) — click to sort, drag to reorder, drag the right edge to resize")
+        .accessibilityLabel("\(column.option.title) column")
+    }
+
+    /// Trailing resize grip. Sits above the cell's drag gesture, so a drag that starts
+    /// here resizes instead of reordering.
+    private var resizeGrip: some View {
+        Rectangle()
+            .fill(Color.clear)
+            .frame(width: 9)
+            .frame(maxHeight: .infinity)
+            .overlay(alignment: .trailing) {
+                Rectangle()
+                    .fill(Theme.separator(scheme).opacity(0.9))
+                    .frame(width: 1)
+            }
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let base = resizeBase ?? column.width
+                        if resizeBase == nil { resizeBase = base }
+                        onResize(base + value.translation.width)
+                    }
+                    .onEnded { _ in resizeBase = nil }
+            )
     }
 }
 
