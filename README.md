@@ -118,10 +118,13 @@ allowed again. This is the single most common cause of an empty host list — se
 | `⌘C` | Copy the selected host's IPv4 address |
 | `⌘E` | Export as CSV |
 | `⌥⌘I` | Show or hide the details pane |
+| `⌘,` | Open the scan configuration |
 | `⌘?` | Help |
 
 Export in the other formats from **File → Export As**. Port-scan the selection from the
-**Scan** menu, which lists every preset. Column visibility is in **View → Columns**.
+**Scan** menu, which lists every preset. Column visibility and order are in **View → Columns**
+and **View → Columns → Customize Columns…**. **NetScope → About NetScope** opens the About
+window, which also offers *Copy diagnostics* and *Show data folder*.
 
 ## Search syntax
 

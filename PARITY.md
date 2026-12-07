@@ -103,21 +103,24 @@ What was checked against the source tree when this document was written:
 
 - `LiveScanService` and every `NetScopeKit` type named above exist and match the described
   behaviour; the menu shortcuts in `MenuCommands` match the README table.
-- `NetScopeApp` still injects `DemoService.shared` behind an `// INTEGRATION` marker. The live
-  service is implemented and conforms to `ScanServicing`, but the one-line swap is required
-  before a release build shows real hosts.
-- Build tooling exists in `work/tooling` (Makefile, `scripts/build-app.sh`, `make-dmg.sh`,
-  `snapshot.sh`, `Support/Info.plist`) and was not yet copied to the repo root at this revision.
-  Snapshot output is `build/snapshots/dark.png` and `light.png`; the README uses copies named
-  `window-dark.png` and `window-light.png`.
-- The public-network-info switch is supported by `PublicInfoClient` and described in the UI, but
-  no control for it exists yet. The same applies to custom port lists: `PortPreset.custom` works,
-  the setup sheet offers only the predefined presets, and the columns sheet exists but is not yet
-  presented from the main window.
-- NDI has no inference fallback: identification comes only from Bonjour TXT records, so a device
-  that publishes no model shows an empty Identification cell. The spec's "heuristic otherwise"
-  is not implemented.
-- Automated coverage is concentrated in `ExportWriter`, `HostStore`, `PortCatalog`,
-  `PortScanner`, `PublicInfoClient`, `SearchQuery` and `Vendors`; address arithmetic, device
-  models and the Bonjour/NetBIOS parsers are not yet covered. See
+- The app ships with the live service: `NetScopeApp` selects `LiveScanService` and only falls
+  back to `DemoService` with `--demo` or `NETSCOPE_DEMO=1`. A release launch scans the local
+  subnet automatically and streams real hosts into the table.
+- Build tooling is at the repository root (`Makefile`, `scripts/build-app.sh`,
+  `scripts/make-dmg.sh`, `scripts/snapshot.sh`, `Support/Info.plist`). `make app` produces
+  `build/NetScope.app`; `make dmg` produces a signed disk image with a SHA-256.
+- The main window presents every sheet: scan configuration, columns, help and the About window
+  (app menu → About NetScope). The About window reports the build stamp, the size of the bundled
+  tables, and offers Copy diagnostics and Show data folder.
+- `--snapshot-live` / `--snapshot-live-light` render the window from a real scan, which is how
+  `docs/screenshots/window-dark.png` and `window-light.png` were produced; `--snapshot-about`
+  renders the About window with the bundled icon.
+- Still open: there is no UI control to disable the public-IP lookup, and `PortPreset.custom`
+  works in the engine but the setup sheet offers only the predefined presets. NDI has no
+  inference fallback: identification comes only from Bonjour TXT records, so a device that
+  publishes no model shows an empty Identification cell.
+- Automated coverage: 143 tests across `AddressRegression`, `ARPTable`, `HostStore`,
+  `Interfaces`, `ExportWriter`, `NeighborTable`, `NetScopeKit`, `Ping`, `PortCatalog`,
+  `PortScanner`, `PublicInfoClient`, `Resolver`, `SearchQuery`, `SubnetMath`, `TCPSweep`,
+  `Vendors` and a live `LiveScanTests`. Six network tests skip under `CI=1`. See
   [docs/testing.md](docs/testing.md#what-is-unit-tested).

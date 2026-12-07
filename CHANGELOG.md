@@ -37,6 +37,19 @@ dependencies, unprivileged.
   get an empty identification rather than a guess.
 - Self-identification: the Mac running NetScope is flagged and named before probing finishes.
 
+**App shell**
+
+- Custom 62 pt toolbar with a scan split button, centred range title and progress rail, and a
+  search pill; sortable host grid with 24 pt rows, multi-selection and row context menus.
+- Inspector with adaptive device glyph, inline editing of custom name and comments, port-scan
+  presets, copyable fields and a public-network footer.
+- Sheets for scan configuration (interface, range mode, name resolution, NDI, port preset,
+  saved ranges), column visibility and order, and keyboard help.
+- About window with the bundled icon, version and build stamp, live table statistics,
+  documentation/issue/source links, *Copy diagnostics* and *Show data folder*.
+- App icon drawn from source (`scripts/make-icon.swift`): dark glass squircle, radar sweep,
+  detected device, baked shadow and rim light, ten verified icns slots.
+
 **Monitoring**
 
 - Three-state ping column: green (ICMP reply), amber (present without ICMP, via ARP/NDP, an open

@@ -28,9 +28,10 @@ public struct IPv4Address: Hashable, Sendable, CustomStringConvertible {
         "\((value >> 24) & 0xFF).\((value >> 16) & 0xFF).\((value >> 8) & 0xFF).\(value & 0xFF)"
     }
 
-    /// Number of leading one bits.
+    /// Number of leading one bits in a netmask: 255.255.255.0 → 24, 255.255.255.255 → 32,
+    /// 0.0.0.0 → 0. Counts the trailing zeros of the mask, not its leading zeros.
     public var prefixLength: Int {
-        raw.nonzeroBitCount == 32 ? 32 : raw.leadingZeroBitCount == 32 ? 0 : (raw.leadingZeroBitCount)
+        raw == 0 ? 0 : 32 - raw.trailingZeroBitCount
     }
 
     public var isPrivate: Bool {
@@ -141,8 +142,13 @@ public enum MACAddress {
     }
 
     /// Locally administered (randomised) addresses cannot be looked up in the OUI table.
+    /// The bit lives in the first *octet* (0x02), not in the first hex digit: 74:42:… is a
+    /// global AVM prefix, while 76:42:… is locally administered.
     public static func isLocallyAdministered(_ mac: String) -> Bool {
-        guard let first = mac.uppercased().first, let value = first.hexDigitValue else { return false }
-        return value & 0b10 != 0
+        // Requires a complete 12-digit address: a fragment like "not-a-mac" must not be
+        // mistaken for the prefix "aa".
+        guard let normalized = normalized(mac),
+              let firstOctet = UInt8(String(normalized.prefix(2)), radix: 16) else { return false }
+        return firstOctet & 0b10 != 0
     }
 }

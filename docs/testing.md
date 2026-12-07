@@ -123,7 +123,11 @@ The debug binary can exercise the non-network paths from a terminal:
 
 ## Snapshot verification
 
-Every UI surface is rendered off-screen from `DemoService` data and inspected before release.
+Every UI surface is rendered off-screen and inspected before release. `--snapshot` and
+`--snapshot-light` use the deterministic `DemoService` fixtures; `--snapshot-live` and
+`--snapshot-live-light` run a real scan first, which is how the window shots in
+`docs/screenshots/` are produced. `--snapshot-about` renders the About window with the bundled
+icon.
 The data set is fixed — online, ping-blocked and offline hosts, long and short names, IPv4 and
 IPv6, several vendors and port sets — so column widths and truncation are exercised.
 
