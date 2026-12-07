@@ -166,9 +166,15 @@ public actor LiveScanService: ScanServicing {
             hosts.append(host)
         }
 
-        // IPv6-only neighbours inside the subnet: show them too.
+        // IPv6-only neighbours: only real neighbours that are not this Mac itself and
+        // not already represented by an IPv4 row.
+        let localV6 = Set(([iface.ipv6LinkLocal].compactMap { $0 }) + iface.ipv6Global)
         let knownIPv6 = Set(hosts.compactMap(\.ipv6Global)).union(hosts.compactMap(\.ipv6LinkLocal))
-        for entry in ipv6Only where !knownIPv6.contains(entry.address) {
+        let knownMACs = Set(hosts.compactMap { Self.usableMAC($0.mac) ? $0.mac : nil })
+        for entry in ipv6Only where !knownIPv6.contains(entry.address) && !localV6.contains(entry.address) {
+            if let mac = entry.mac {
+                if mac == iface.mac || knownMACs.contains(mac) { continue }
+            }
             hosts.append(NetworkHost(ipv6Global: entry.address,
                                      mac: entry.mac,
                                      ping: .noPing,
@@ -204,6 +210,15 @@ public actor LiveScanService: ScanServicing {
                     hosts[i].services = Array(Set(hosts[i].services + resolution.services)).sorted().prefix(6).map { $0 }
                 }
             }
+        }
+
+        // 6b. Merge rows that describe the same device: an IPv6 neighbour whose MAC was
+        //     not in the ARP cache still resolves to a name, and that name ties it to the
+        //     IPv4 row. Without this the table shows the same device twice.
+        let consolidated = Self.consolidate(hosts)
+        if consolidated.count != hosts.count {
+            hosts = consolidated
+            onEvent(.replace(hosts))
         }
 
         // 7. Port scan (bounded, so a /24 does not open 254 scanners at once).
@@ -266,6 +281,92 @@ public actor LiveScanService: ScanServicing {
         cancelled = true
         await sweeper.cancel()
         await ports.cancel()
+    }
+
+    // MARK: - Row consolidation
+
+    /// A MAC we can trust for identity: present, not all-zero, not the virtualised
+    /// 02:00:00:00:00:00 prefix that some hypervisors hand out.
+    static func usableMAC(_ mac: String?) -> Bool {
+        guard let mac, let normalized = MACAddress.normalized(mac) else { return false }
+        return normalized != "00:00:00:00:00:00" && normalized != "02:00:00:00:00:00"
+    }
+
+    /// Folds hosts that are the same device into one row. Two rows merge when they share a
+    /// usable MAC, the same address, or the same resolved name while one of them has no IPv4.
+    static func consolidate(_ hosts: [NetworkHost]) -> [NetworkHost] {
+        var result: [NetworkHost] = []
+        for host in hosts {
+            if let index = result.firstIndex(where: { sameDevice($0, host) }) {
+                result[index] = merge(result[index], host)
+            } else {
+                result.append(host)
+            }
+        }
+        return result
+    }
+
+    private static func sameDevice(_ a: NetworkHost, _ b: NetworkHost) -> Bool {
+        if let am = a.mac, let bm = b.mac, am == bm, usableMAC(am) { return true }
+        if let ai = a.ipv4, let bi = b.ipv4 { return ai == bi }
+        if let ag = a.ipv6Global, let bg = b.ipv6Global, ag == bg { return true }
+        if let al = a.ipv6LinkLocal, let bl = b.ipv6LinkLocal, al == bl { return true }
+        // Name match only when exactly one of the two has an IPv4 address: two different
+        // devices may legitimately share a generic name, but a row without IPv4 that
+        // resolves to the same name as an IPv4 row is the same device seen over IPv6.
+        if (a.ipv4 == nil) != (b.ipv4 == nil),
+           let ak = nameKey(a), let bk = nameKey(b), ak == bk { return true }
+        return false
+    }
+
+    private static func nameKey(_ host: NetworkHost) -> String? {
+        guard let raw = (host.mdnsName ?? host.dnsName ?? host.smbName)?.lowercased(),
+              !raw.isEmpty else { return nil }
+        var key = raw
+        if key.hasSuffix(".") { key.removeLast() }
+        if key.hasSuffix(".local") { key.removeLast(6) }
+        return key.isEmpty ? nil : key
+    }
+
+    private static func merge(_ base: NetworkHost, _ other: NetworkHost) -> NetworkHost {
+        var merged = base.ipv4 != nil ? base : other
+        let extra = base.ipv4 != nil ? other : base
+
+        merged.ipv4 = merged.ipv4 ?? extra.ipv4
+        merged.ipv6LinkLocal = merged.ipv6LinkLocal ?? extra.ipv6LinkLocal
+        merged.ipv6Global = merged.ipv6Global ?? extra.ipv6Global
+        merged.mac = usableMAC(merged.mac) ? merged.mac : extra.mac
+        merged.name = merged.name ?? extra.name
+        merged.dnsName = merged.dnsName ?? extra.dnsName
+        merged.mdnsName = merged.mdnsName ?? extra.mdnsName
+        merged.smbName = merged.smbName ?? extra.smbName
+        merged.smbDomain = merged.smbDomain ?? extra.smbDomain
+        merged.vendor = merged.vendor ?? extra.vendor
+        merged.identification = merged.identification ?? extra.identification
+        merged.comments = merged.comments ?? extra.comments
+        merged.isSelf = merged.isSelf || extra.isSelf
+        merged.interfaceName = merged.interfaceName ?? extra.interfaceName
+        merged.openPorts = Array(Set(merged.openPorts + extra.openPorts)).sorted()
+        merged.services = Array(Set(merged.services + extra.services)).sorted()
+
+        // Best evidence wins: online beats noPing beats offline.
+        func rank(_ state: PingState) -> Int {
+            switch state {
+            case .online: return 3
+            case .noPing: return 2
+            case .offline: return 1
+            case .unknown: return 0
+            }
+        }
+        if rank(extra.ping) > rank(merged.ping) {
+            merged.ping = extra.ping
+            merged.lastHeardVia = extra.lastHeardVia
+        }
+        if let a = merged.latencyMS, let b = extra.latencyMS { merged.latencyMS = min(a, b) }
+        else { merged.latencyMS = merged.latencyMS ?? extra.latencyMS }
+        if let a = merged.lastSeen, let b = extra.lastSeen { merged.lastSeen = max(a, b) }
+        else { merged.lastSeen = merged.lastSeen ?? extra.lastSeen }
+        return merged
     }
 
     // MARK: - Range resolution

@@ -54,6 +54,14 @@ dependencies, unprivileged.
 - App icon drawn from source (`scripts/make-icon.swift`): dark glass squircle, radar sweep,
   detected device, baked shadow and rim light, ten verified icns slots.
 
+**Correctness**
+
+- One device, one row: an IPv6 neighbour whose MAC is missing from the ARP cache is folded
+  into its IPv4 row by resolved name (and by MAC when the MAC is real), instead of appearing
+  as a second, address-less entry. Hypervisor placeholder MACs (`02:00:00:00:00:00`,
+  `00:00:00:00:00:00`) are never used as identity, and this Mac's own addresses are excluded
+  from the neighbour list.
+
 **Monitoring**
 
 - Three-state ping column: green (ICMP reply), amber (present without ICMP, via ARP/NDP, an open

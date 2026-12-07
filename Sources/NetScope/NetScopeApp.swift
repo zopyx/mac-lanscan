@@ -38,6 +38,9 @@ struct NetScopeApp: App {
         if let path = value(after: "--snapshot-live-light") {
             SnapshotRunner.runLive(path: path, scheme: .light)
         }
+        if arguments.contains("--dump-live") {
+            LiveDump.run()
+        }
         if arguments.contains("--self-test") {
             SelfTest.run()
         }
@@ -293,6 +296,37 @@ extension SnapshotRunner {
         try? data.write(to: URL(fileURLWithPath: path))
         print("snapshot-live \(size.width)x\(size.height) @2x, \(state.hosts.count) hosts → \(path)")
         _ = app
+        exit(0)
+    }
+}
+
+/// Prints one line per discovered host, including every address, for diagnosing
+/// why a row appears. Not shown in the UI.
+@MainActor
+enum LiveDump {
+    static func run() -> Never {
+        let state = AppState(service: LiveScanService())
+        Task { @MainActor in
+            await state.bootstrap()
+            await state.startScan()
+        }
+        let deadline = Date().addingTimeInterval(75)
+        while Date() < deadline {
+            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1))
+            if state.hasScanned, !state.isScanning, !state.hosts.isEmpty { break }
+        }
+        print("id | ipv4 | ipv6ll | ipv6global | mac | name | ping | heardVia | self")
+        for host in state.hosts.sorted(by: { ($0.ipv4 ?? $0.ipv6Global ?? "") < ($1.ipv4 ?? $1.ipv6Global ?? "") }) {
+            print([host.id,
+                   host.ipv4 ?? "-",
+                   host.ipv6LinkLocal ?? "-",
+                   host.ipv6Global ?? "-",
+                   host.mac ?? "-",
+                   host.displayName.isEmpty ? "-" : host.displayName,
+                   host.ping.rawValue,
+                   host.lastHeardVia.rawValue,
+                   host.isSelf ? "yes" : "no"].joined(separator: " | "))
+        }
         exit(0)
     }
 }

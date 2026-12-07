@@ -358,6 +358,10 @@ final class AppState {
                     hosts.append(host)
                 }
             }
+        case .replace(let list):
+            let selected = selection
+            hosts = list.sorted { Self.ipv4Value($0) < Self.ipv4Value($1) }
+            selection = selected.intersection(Set(hosts.map(\.id)))
         case .finished:
             isScanning = false
             progress = 1

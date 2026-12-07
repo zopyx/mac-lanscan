@@ -250,6 +250,9 @@ public enum ScanEvent: Sendable {
     case phase(String)
     case progress(completed: Int, total: Int)
     case host(NetworkHost)
+    /// The authoritative list after rows were merged (e.g. an IPv6 neighbour folded into
+    /// the IPv4 row of the same device). Consumers must replace, not append.
+    case replace([NetworkHost])
     case finished(count: Int)
 }
 

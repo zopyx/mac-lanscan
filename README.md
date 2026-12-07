@@ -1,5 +1,7 @@
 # NetScope
 
+[![CI](https://github.com/zopyx/mac-lanscan/actions/workflows/ci.yml/badge.svg)](https://github.com/zopyx/mac-lanscan/actions/workflows/ci.yml)
+
 A native macOS LAN scanner. NetScope finds the devices on the network this Mac is attached
 to and tells you what they are: addresses, names, hardware vendor, brand and model where the
 device announces it, open TCP ports and when each device was last heard from.
