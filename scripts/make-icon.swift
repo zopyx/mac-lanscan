@@ -179,15 +179,18 @@ func drawIcon(size: CGFloat) -> CGImage {
     ctx.strokeEllipse(in: CGRect(x: device.x - 43, y: device.y - 43, width: 86, height: 86))
 
     // 7. Two quiet neighbours on the outer ring, lower right.
-    for (angle, radius, dot) in [(CGFloat.pi * 0.16, 340.0, 12.0),
-                                 (CGFloat.pi * 0.32, 245.0, 9.0)] {
-        let point = CGPoint(x: center.x + cos(angle) * radius,
-                            y: center.y + sin(angle) * radius)
+    let neighbours: [(angle: CGFloat, radius: CGFloat, dot: CGFloat)] = [
+        (.pi * 0.16, 340, 12),
+        (.pi * 0.32, 245, 9),
+    ]
+    for neighbour in neighbours {
+        let point = CGPoint(x: center.x + cos(neighbour.angle) * neighbour.radius,
+                            y: center.y + sin(neighbour.angle) * neighbour.radius)
         ctx.saveGState()
         ctx.setShadow(offset: .zero, blur: 14, color: CGColor(gray: 1, alpha: 0.30))
         ctx.setFillColor(CGColor(gray: 1, alpha: 0.90))
-        ctx.fillEllipse(in: CGRect(x: point.x - dot, y: point.y - dot,
-                                   width: dot * 2, height: dot * 2))
+        ctx.fillEllipse(in: CGRect(x: point.x - neighbour.dot, y: point.y - neighbour.dot,
+                                   width: neighbour.dot * 2, height: neighbour.dot * 2))
         ctx.restoreGState()
     }
 
