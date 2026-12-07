@@ -15,11 +15,18 @@ from LanScan by iwaxx Sarl; see [License and credits](#license-and-credits).
 
 | Dark | Light |
 |---|---|
-| ![NetScope main window, dark appearance](build/snapshots/window-dark.png) | ![NetScope main window, light appearance](build/snapshots/window-light.png) |
+| ![NetScope main window, dark appearance](docs/screenshots/window-dark.png) | ![NetScope main window, light appearance](docs/screenshots/window-light.png) |
 
-Both images are rendered from the demo data set by `scripts/snapshot.sh`, which writes
-`build/snapshots/dark.png` and `light.png`. Copy them to the `window-*` names used here when
-publishing the release. If the files are missing, run `scripts/snapshot.sh`.
+![NetScope About window](docs/screenshots/about-dark.png)
+
+The window shots come from a real scan of the author's LAN, rendered by
+`NetScope --snapshot-live`; the About window by `--snapshot-about`. Both write PNGs without
+needing screen-recording permission, so the images can be regenerated on any Mac:
+
+```sh
+scripts/snapshot.sh                       # demo data, dark and light
+build/NetScope.app/Contents/MacOS/NetScope --snapshot-live out.png
+```
 
 ## Features
 

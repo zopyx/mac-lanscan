@@ -8,6 +8,8 @@ DerivedData/
 
 # Generated icon assets
 Artwork/*.iconset
+Artwork/NetScope-preview*.png
+Artwork/.verify.iconset
 
 # Local agent sandboxes / probes
 work/

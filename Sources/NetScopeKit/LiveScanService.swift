@@ -79,7 +79,7 @@ public actor LiveScanService: ScanServicing {
         }
 
         // 2. Sweep the range. Chunks keep progress honest without a progress API in the sweeper.
-        var responders: [String: (port: Int, latency: Double)] = [:]
+        var responders: [String: Int] = [:]
         var completed = 0
         let chunkSize = 64
         var index = 0
@@ -88,11 +88,9 @@ public actor LiveScanService: ScanServicing {
             let chunk = Array(addresses[index ..< min(index + chunkSize, addresses.count)])
             let hits = await sweeper.sweep(addresses: chunk,
                                            ports: Self.discoveryPorts,
-                                           timeout: 0.55) { address, port, latency in
-                if responders[address] == nil { responders[address] = (port, latency) }
-            }
+                                           timeout: 0.55) { _, _, _ in }
             for (address, portList) in hits where responders[address] == nil {
-                if let first = portList.first { responders[address] = (first, 0) }
+                if let first = portList.first { responders[address] = first }
             }
             completed += chunk.count
             onEvent(.progress(completed: completed, total: addresses.count))
@@ -117,8 +115,15 @@ public actor LiveScanService: ScanServicing {
         // 4. ICMP verify + first rows out.
         var hosts: [NetworkHost] = []
         var pingResults: [String: Double] = [:]
-        await pinger.pingAll(candidates, timeoutMilliseconds: configuration.timeoutMilliseconds) { reply in
-            if let reply { pingResults[reply.address] = reply.latencyMS }
+        await withTaskGroup(of: PingReply?.self) { group in
+            for address in candidates {
+                group.addTask { [pinger] in
+                    await pinger.ping(address, timeoutMilliseconds: configuration.timeoutMilliseconds)
+                }
+            }
+            for await reply in group {
+                if let reply { pingResults[reply.address] = reply.latencyMS }
+            }
         }
 
         for ip in candidates {
@@ -128,9 +133,9 @@ public actor LiveScanService: ScanServicing {
             var state: PingState = .offline
             var heard: LastHeardVia = .none
             if latency != nil { state = .online; heard = .ping }
-            else if let hit {
+            else if hit != nil {
                 state = .noPing
-                heard = hit.port == 0 ? .arp : .port
+                heard = .port
             } else if mac != nil {
                 state = .noPing
                 heard = .arp
@@ -140,7 +145,7 @@ public actor LiveScanService: ScanServicing {
                                    mac: mac,
                                    ping: state,
                                    latencyMS: latency,
-                                   openPorts: hit.map { [$0.port] } ?? [],
+                                   openPorts: hit.map { [$0] } ?? [],
                                    lastSeen: state == .offline ? nil : Date(),
                                    lastHeardVia: heard,
                                    isSelf: ip == iface.ipv4,
@@ -205,11 +210,14 @@ public actor LiveScanService: ScanServicing {
         if configuration.portScanEnabled {
             let portList = PortCatalog.ports(for: configuration.portPreset)
             onEvent(.phase("Scanning ports on \(hosts.count) devices"))
+            let scanAddresses: [String] = hosts.map {
+                $0.ipv4 ?? $0.ipv6Global ?? $0.ipv6LinkLocal ?? ""
+            }
             await withTaskGroup(of: (Int, [Int]).self) { group in
                 var next = 0
                 let limit = 8
                 func addTask(_ idx: Int) {
-                    let address = hosts[idx].ipv4 ?? hosts[idx].ipv6Global ?? hosts[idx].ipv6LinkLocal ?? ""
+                    let address = scanAddresses[idx]
                     guard !address.isEmpty else { return }
                     group.addTask {
                         let found = await self.ports.scan(address: address, ports: portList) { _ in }
