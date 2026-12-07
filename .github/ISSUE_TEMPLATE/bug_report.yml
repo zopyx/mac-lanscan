@@ -1,0 +1,86 @@
+name: Bug report
+description: Something in NetScope does not work as documented
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: check the troubleshooting table in [SUPPORT.md](../SUPPORT.md) and the
+        limitations section of the [README](../README.md). Redacted `arp -an` output and the
+        scan's phase text help more than a description alone.
+
+  - type: input
+    id: version
+    attributes:
+      label: NetScope version
+      description: The version from the About sheet or the release tag
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model
+      placeholder: "macOS 15.2, MacBook Pro 14-inch (M3 Pro)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network type
+      options:
+        - Wi-Fi
+        - Ethernet
+        - Thunderbolt / USB adapter
+        - VPN active
+        - Virtual machine
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The observed behaviour, including the phase text shown under the progress bar
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open NetScope
+        2. Choose interface Wi-Fi, range This subnet
+        3. Press Scan
+        4. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Screenshots, the scan range, and a redacted `arp -an` excerpt if relevant
+      render: text
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched existing issues for the same problem
+          required: true
+        - label: This is not a security issue (those go through SECURITY.md)
+          required: true

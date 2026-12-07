@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build, test, bundle
+    runs-on: macos-15
+    env:
+      CI: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build (release)
+        run: swift build -c release 2>&1 | tee build.log
+
+      - name: Test
+        run: swift test --parallel 2>&1 | tee test.log
+
+      - name: Generate icon
+        run: swift scripts/make-icon.swift
+
+      - name: Bundle app
+        run: scripts/build-app.sh --no-icon
+
+      - name: Verify bundle
+        run: |
+          test -x build/NetScope.app/Contents/MacOS/NetScope
+          plutil -lint build/NetScope.app/Contents/Info.plist
+          codesign --verify --deep --strict build/NetScope.app
+
+      - name: Upload app bundle
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetScope-app
+          path: build/NetScope.app
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build.log
+            test.log
+          if-no-files-found: ignore

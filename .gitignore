@@ -1,8 +1,21 @@
+# Build artifacts
 .build/
 build/
-work/
-Artwork/*.iconset
 *.dmg
-.DS_Store
+*.xcarchive
 *.xcuserstate
+DerivedData/
+
+# Generated icon assets
+Artwork/*.iconset
+
+# Local agent sandboxes / probes
+work/
 probe/
+
+# macOS / editors
+.DS_Store
+._*
+*.swp
+.idea/
+.vscode/
