@@ -100,9 +100,12 @@ final class ARPTableTests: XCTestCase {
     }
 
     func testRouteMessageParserReadsIPv4Neighbour() throws {
+        // RTAX_IFP carries the interface name in a real message; without it the parser
+        // falls back to if_indextoname(), which is machine dependent — never assert on that.
         let message = routeMessage([
             (0, sockaddrIn("192.168.0.1")),
             (1, sockaddrDL(name: "en0", mac: [0x74, 0x42, 0x7f, 0x68, 0x64, 0xc3])),
+            (4, sockaddrDL(name: "en0", mac: [])),
         ])
         let records = RouteMessages.parse(message, count: message.count, family: AF_INET)
         let record = try XCTUnwrap(records.first)
@@ -132,6 +135,7 @@ final class ARPTableTests: XCTestCase {
         let first = routeMessage([
             (0, sockaddrIn("192.168.0.1")),
             (1, sockaddrDL(name: "en0", mac: [0x74, 0x42, 0x7f, 0x68, 0x64, 0xc3])),
+            (4, sockaddrDL(name: "en0", mac: [])),
         ])
         let second = routeMessage([
             (0, sockaddrIn("192.168.0.2")),
