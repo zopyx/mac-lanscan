@@ -87,6 +87,13 @@ struct InspectorView: View {
                 }
             }
             Spacer(minLength: 0)
+            if let host {
+                EditButton(help: "Edit display name") {
+                    nameDraft = host.name ?? ""
+                    editingName = true
+                }
+                .offset(y: 2)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, 16)
@@ -112,12 +119,6 @@ struct InspectorView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if host?.isSelf == true { PillBadge("THIS MAC", tint: Theme.accent) }
-                if let host {
-                    EditButton(help: "Edit display name") {
-                        nameDraft = host.name ?? ""
-                        editingName = true
-                    }
-                }
                 Spacer(minLength: 0)
             }
         }
@@ -613,6 +614,11 @@ private struct PublicNetworkFooter: View {
                             .font(.system(size: 9, weight: .semibold))
                             .kerning(0.4)
                             .foregroundStyle(Theme.textTertiary(scheme))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(Color.primary.opacity(0.06)))
+                            .padding(.trailing, 4)
                     }
                 }
                 .padding(.bottom, 2)
